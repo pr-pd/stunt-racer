@@ -3,6 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="robots" content="noindex, nofollow, noarchive, nosnippet">
+<meta name="googlebot" content="noindex, nofollow">
 <title>Stunt Racer – guida 3D arcade</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
@@ -27,8 +29,8 @@ html,body{margin:0;height:100%;touch-action:manipulation;-webkit-text-size-adjus
 <body>
 <canvas id="game" tabindex="0"></canvas>
 <div id="room">
-  <label>STANZA<input id="roomcode" maxlength="16" placeholder="es. family" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
-  <label>NOME<input id="pname" maxlength="10" placeholder="Giocatore" autocomplete="off"></label>
+  <label>TROFEO<input id="roomcode" maxlength="16" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+  <label>PILOTA<input id="pname" maxlength="10" placeholder="Giocatore" autocomplete="off"></label>
   <button id="roomgo" type="button">ENTRA</button>
   <small id="roomst">Vuoto = solo contro i bot</small>
 </div>
@@ -932,7 +934,7 @@ function drawBoard(){
   rows.sort((a,b)=>b.sc-a.sc);
   const x=W-136,y=146;
   ctx.fillStyle='rgba(0,0,0,.42)';ctx.fillRect(x-4,y-26,136,rows.length*16+34);
-  txt('STANZA '+net.code.toUpperCase(),x,y-10,8,'#cfe3ff','left');
+  txt('TROFEO '+net.code.toUpperCase(),x,y-10,8,'#cfe3ff','left');
   rows.forEach((r,i)=>{
     ctx.fillStyle=r.me?'#ff5a4a':REMHEX[r.ci];ctx.fillRect(x,y+8+i*16-8,8,8);
     txt(r.n.slice(0,6)+' '+r.sc,x+14,y+8+i*16,8,'#fff','left');
