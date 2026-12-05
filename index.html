@@ -30,7 +30,7 @@ html,body{margin:0;height:100%;touch-action:manipulation;-webkit-text-size-adjus
 <canvas id="game" tabindex="0"></canvas>
 <div id="room">
   <label>TROFEO<input id="roomcode" maxlength="16" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
-  <label>PILOTA<input id="pname" maxlength="10" placeholder="Giocatore" autocomplete="off"></label>
+  <label>PILOTA<input id="pname" maxlength="10" placeholder="Nome" autocomplete="off"></label>
   <button id="roomgo" type="button">ENTRA</button>
   <small id="roomst">Vuoto = solo contro i bot</small>
 </div>
@@ -343,9 +343,10 @@ function drawPuddle(q){
 }
 
 /* ---------- game state ---------- */
-const player={x:0,y:0,z:0,h:0,vx:0,vz:0,vy:0,vyg:0,grounded:true,pitch:0,roll:0,steer:0,ic:0,s:0,d:0,crash:false,crashT:0,msg:'',inv:0,spin:0,prevS:0,prog:0,spinV:0,pud:null,loop:null,loopCd:0,slick:0,turboT:0,turboCh:1,fireCd:0,slowT:0};
+const player={x:0,y:0,z:0,h:0,vx:0,vz:0,vy:0,vyg:0,grounded:true,pitch:0,roll:0,steer:0,ic:0,s:0,d:0,crash:false,crashT:0,msg:'',inv:0,spin:0,prevS:0,prog:0,spinV:0,pud:null,loop:null,loopCd:0,slick:0,turboT:0,turboCh:1,fireCd:0,slowT:0,bn:0,bv:0};
 const shots=[];
-const opp={slow:0,u:0,v:0,x:0,y:0,z:0,h:0,pitch:0,roll:0,off:4,offK:0,offV:0,vx:0,vz:0,wait:true};
+const BH=8;
+const opp={hy:0,hvy:0,bn:0,slow:0,u:0,v:0,x:0,y:0,z:0,h:0,pitch:0,roll:0,off:4,offK:0,offV:0,vx:0,vz:0,wait:true};
 let state='title',t=0,timeLeft=60,lap=1,cpCount=0,score=0,lapT=0,bestLap=0,startDelay=0,banner='',bannerT=0,spawnProg=0,spawnS=0,shake=0,repIdx=0,crashFrame=0,paused=false,lastLapStamp=0,bonus=0,distBest=0,animalT=4,animalsHit=0,loopsDone=0;
 let best=0;try{best=+localStorage.getItem('sr_best')||0;}catch(e){}
 const rec=[],parts=[],animals=[];
@@ -364,7 +365,7 @@ function placeAt(sm,speed){
   snapCam();
 }
 function resetGame(){
-  timeLeft=60;lap=1;cpCount=0;score=0;lapT=0;lastLapStamp=0;rec.length=0;parts.length=0;animals.length=0;bonus=0;distBest=0;animalsHit=0;loopsDone=0;animalT=5;shots.length=0;player.turboT=0;player.turboCh=1;player.fireCd=0;player.slowT=0;opp.slow=0;opp.offK=0;opp.offV=0;
+  timeLeft=60;lap=1;cpCount=0;score=0;lapT=0;lastLapStamp=0;rec.length=0;parts.length=0;animals.length=0;bonus=0;distBest=0;animalsHit=0;loopsDone=0;animalT=5;shots.length=0;player.turboT=0;player.turboCh=1;player.fireCd=0;player.slowT=0;player.bn=0;opp.slow=0;opp.hy=0;opp.hvy=0;opp.bn=0;opp.offK=0;opp.offV=0;
   for(const c of cones)resetCone(c);
   spawnS=startS;spawnProg=startS;player.prog=startS;
   placeAt(startS,0);
@@ -372,7 +373,7 @@ function resetGame(){
   startDelay=3.4;state='play';say('PRONTI...',1.1);
 }
 function respawn(){
-  parts.length=0;rec.length=0;animals.length=0;shots.length=0;player.turboT=0;
+  parts.length=0;rec.length=0;animals.length=0;shots.length=0;player.turboT=0;player.bn=0;opp.hy=0;opp.hvy=0;opp.bn=0;
   placeAt(spawnS,20);player.prog=spawnProg;
   state='play';startDelay=0;say('VIA!',1);
 }
@@ -572,6 +573,11 @@ function stepPlayer(dt){
         const sl=(roadH(p.s+2)!==null&&roadH(p.s-2)!==null&&Math.abs(p.d)<WH)?(roadH(p.s+2)-roadH(p.s-2))/4:0;
         const vf2=p.vx*Math.sin(p.h)+p.vz*Math.cos(p.h);
         const rel=-(p.vy-sl*vf2);
+        if(p.bn>0&&!p.crash){
+          p.bn--;p.y=g2.h;p.vy=p.bv;p.bv=0;p.grounded=false;shake=Math.max(shake,0.35);sfxNoise(0.2,0.25,400);
+          for(let k=0;k<8;k++)spawnPart(p.x+(Math.random()-.5)*3,p.y+0.2,p.z+(Math.random()-.5)*3,(Math.random()-.5)*4,2+Math.random()*2,(Math.random()-.5)*4,0.6,0.8,'dust');
+          progressUpdate(p);return;
+        }
         p.y=g2.h;p.grounded=true;p.vyg=sl*vf2;p.vy=0;
         if(rel>26)crash('SALTO TROPPO ALTO: ATTERRAGGIO DISASTROSO!');
         else if(rel>4){shake=Math.min(1,rel/12);sfxNoise(0.25,0.25,300);p.pitch+=0.05;for(let k=0;k<8;k++)spawnPart(p.x+(Math.random()-.5)*3,p.y+0.2,p.z+(Math.random()-.5)*3,(Math.random()-.5)*4,2+Math.random()*2,(Math.random()-.5)*4,0.6,0.8,'dust');}
@@ -713,7 +719,12 @@ function stepOpp(dt){
   let y;
   if(isGap(i)){const f=(o.u-iR1)/(iG1-iR1);y=RH+1.3*Math.sin(PI*clamp(f,0,1));o.pitch=-0.2*Math.cos(PI*clamp(f,0,1))*0.8;}
   else{y=roadH(o.u*ds);const y2=roadH(o.u*ds+3);o.pitch=y2===null?0.12:Math.atan2(y2-y,3);}
-  o.y=y;o.roll=0;
+  if(o.hy>0||o.hvy!==0){
+    o.hvy-=G*dt;o.hy+=o.hvy*dt;
+    if(o.hy<=0){o.hy=0;if(o.bn>0){o.bn--;o.hvy=o.bv;o.bv=0;sfxNoise(0.2,0.2,400);for(let k=0;k<6;k++)spawnPart(o.x+(Math.random()-.5)*3,y+0.2,o.z+(Math.random()-.5)*3,(Math.random()-.5)*4,2+Math.random()*2,(Math.random()-.5)*4,0.6,0.8,'dust');}else o.hvy=0;}
+    o.pitch+=Math.min(0.3,o.hvy*0.02);
+  }
+  o.y=y+o.hy;o.roll=0;
   o.vx=sp.tx*o.v+sp.rx*o.offV;o.vz=sp.tz*o.v+sp.rz*o.offV;
 }
 function fireShot(){
@@ -736,13 +747,14 @@ function stepShots(dt){
     if(s.own){
       if(!net.on){
         if(near(opp.x,opp.y,opp.z)){
-          hit=true;opp.slow=3.5;opp.v*=0.4;opp.offV+=(Math.random()<.5?-1:1)*4;bonus+=150;say('COLPITO!  +150',1.4);hitBurst(opp.x,opp.y+1,opp.z);sfxNoise(0.3,0.3,1500);
+          hit=true;opp.slow=3.5;opp.v*=0.4;if(opp.hy<=0&&opp.hvy===0){opp.hvy=BH;opp.bn=1;opp.bv=BH/Math.SQRT2;}opp.offV+=(Math.random()<.5?-1:1)*4;bonus+=150;say('COLPITO!  +150',1.4);hitBurst(opp.x,opp.y+1,opp.z);sfxNoise(0.3,0.3,1500);
         }
       }else for(const q of remoteList()){
         if(near(q.dx,q.dy,q.dz)){hit=true;bonus+=150;say('COLPITO '+(q.n||'')+'!  +150',1.4);hitBurst(q.dx,q.dy+1,q.dz);sfxNoise(0.3,0.3,1500);break;}
       }
     }else if(!p.crash&&!p.loop&&p.inv<=0&&near(p.x,p.y,p.z)){
       hit=true;p.vx*=0.5;p.vz*=0.5;p.slowT=2.5;p.turboT=0;shake=Math.max(shake,0.5);
+      if(p.grounded){p.grounded=false;p.vy=BH;p.bn=1;p.bv=BH/Math.SQRT2;}
       say('SEI STATO COLPITO'+(s.by?' DA '+s.by:'')+'!',1.6);hitBurst(p.x,p.y+1,p.z);sfxNoise(0.4,0.35,900);
     }
     if(hit||s.l>1.4)shots.splice(i,1);
