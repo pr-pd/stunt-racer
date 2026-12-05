@@ -6,7 +6,7 @@
 <title>Stunt Racer – guida 3D arcade</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
-<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js" defer></script>
+<script src="https://cdn.jsdelivr.net/npm/mqtt@5.17.0/dist/mqtt.min.js" defer></script>
 <style>
 html,body{margin:0;height:100%;touch-action:manipulation;-webkit-text-size-adjust:100%;background:#000;overflow:hidden;overscroll-behavior:none}
 #game{position:fixed;inset:0;width:100%;height:100%;display:block;image-rendering:pixelated;touch-action:none;outline:none}
@@ -767,27 +767,29 @@ function sim(dt){
   audioUpdate();
 }
 
-/* ---------- multiplayer (PeerJS, stanza con codice) ---------- */
-const net={on:false,connecting:false,status:'',role:null,peer:null,conns:{},id:null,players:{},name:'',code:'',lastSend:0,hostId:null};
+/* ---------- multiplayer (relay MQTT, stanza con codice) ---------- */
+const BROKERS=['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt','wss://mqtt.eclipseprojects.io:443/mqtt','wss://test.mosquitto.org:8081'];
+const net={on:false,connecting:false,status:'',client:null,id:null,players:{},name:'',code:'',lastSend:0,topic:''};
 function normCode(c){return (c||'').toLowerCase().replace(/[^a-z0-9]/g,'').slice(0,16);}
-function peerCfg(){
-  try{
-    const ps=new URLSearchParams(location.search).get('ps');
-    if(ps){const a=ps.split(':'),h=a[0];if(h==='localhost'||h==='127.0.0.1')return{host:h,port:+a[1]||9000,path:'/',secure:false,debug:0};}
-  }catch(e){}
-  return{debug:0};
+function brokerList(){
+  try{const b=new URLSearchParams(location.search).get('broker');if(b&&/^wss?:\/\/(localhost|127\.0\.0\.1)(:\d+)?/.test(b))return[b];}catch(e){}
+  return BROKERS;
 }
 function hashStr(t){let h=0;for(let i=0;i<t.length;i++)h=(h*31+t.charCodeAt(i))>>>0;return h;}
 function leaveRoom(msg){
-  try{for(const k in net.conns){try{net.conns[k].close();}catch(e){}}}catch(e){}
-  try{if(net.peer)net.peer.destroy();}catch(e){}
-  net.peer=null;net.conns={};net.players={};net.on=false;net.connecting=false;net.role=null;net.id=null;net.code='';
+  const c=net.client,topic=net.topic,id=net.id,was=net.on;
+  net.client=null;
+  if(c){
+    try{if(was)c.publish(topic+id,JSON.stringify({t:'bye'}),{qos:0});}catch(e){}
+    setTimeout(()=>{try{c.end(true);}catch(e){}},200);
+  }
+  net.players={};net.on=false;net.connecting=false;net.id=null;net.code='';
   net.status=msg||'';
   if(msg&&(state==='play'||state==='crash'))say(msg,3);
 }
 function upsert(id,d){
   let q=net.players[id];
-  if(!q)q=net.players[id]={id,dx:d.x,dy:d.y,dz:d.z,dh:d.h,ci:hashStr(String(id))%4,p:0,r:0,vx:0,vz:0,sc:0,cr:0,tx:d.x,ty:d.y,tz:d.z,th:d.h};
+  if(!q)q=net.players[id]={id,dx:+d.x||0,dy:+d.y||0,dz:+d.z||0,dh:+d.h||0,ci:hashStr(String(id))%4,p:0,r:0,vx:0,vz:0,sc:0,cr:0,tx:0,ty:0,tz:0,th:0};
   q.n=String(d.n||'?').slice(0,10);q.tx=+d.x||0;q.ty=+d.y||0;q.tz=+d.z||0;q.th=+d.h||0;
   q.p=+d.p||0;q.r=+d.r||0;q.vx=+d.vx||0;q.vz=+d.vz||0;q.sc=d.sc|0;q.cr=d.cr?1:0;q.lt=performance.now();
 }
@@ -797,51 +799,51 @@ function remoteObj(q){return{x:q.dx,y:q.dy,z:q.dz,h:q.dh,vx:q.vx,vz:q.vz};}
 function connectRoom(code,name){
   leaveRoom();
   code=normCode(code);if(!code)return;
-  if(!window.Peer){net.status='Rete non disponibile: gioco in solo';return;}
-  net.code=code;net.name=(name||'Giocatore').slice(0,10);net.connecting=true;net.status='Connessione alla stanza "'+code+'"...';
-  const hostId='stuntracer-'+code,cfg=peerCfg();net.hostId=hostId;
-  const timer=setTimeout(()=>{if(net.connecting&&!net.on)leaveRoom('Connessione non riuscita: gioco in solo');},12000);
-  let hp;
-  try{hp=new Peer(hostId,cfg);}catch(e){clearTimeout(timer);leaveRoom('Rete non disponibile: gioco in solo');return;}
-  net.peer=hp;
-  hp.on('open',id=>{if(net.peer!==hp)return;clearTimeout(timer);net.role='host';net.id=id;net.on=true;net.connecting=false;net.status='Stanza "'+code+'" creata: aspetta gli altri';});
-  hp.on('connection',conn=>{
-    conn.on('open',()=>{
-      if(Object.keys(net.conns).length>=3){try{conn.send({t:'full'});}catch(e){}setTimeout(()=>{try{conn.close();}catch(e){}},300);return;}
-      net.conns[conn.peer]=conn;
+  if(!window.mqtt){net.status='Rete non disponibile: gioco in solo';return;}
+  net.code=code;net.name=(name||'Giocatore').slice(0,10);net.connecting=true;
+  net.id=Math.random().toString(36).slice(2,10);
+  net.topic='stuntracer/v1/'+code+'/';
+  const list=brokerList(),myId=net.id;
+  let bi=0;
+  const attempt=()=>{
+    if(!net.connecting||net.id!==myId)return;
+    if(bi>=list.length){leaveRoom('Connessione non riuscita (server non raggiungibili): gioco in solo');return;}
+    net.status='Connessione alla stanza "'+code+'" ('+(bi+1)+'/'+list.length+')...';
+    let cl,done=false,to=null;
+    const fail=()=>{
+      if(done)return;done=true;clearTimeout(to);
+      try{cl&&cl.end(true);}catch(e){}
+      if(net.client===cl)net.client=null;
+      bi++;attempt();
+    };
+    try{cl=mqtt.connect(list[bi],{clientId:'sr_'+myId+'_'+bi,clean:true,connectTimeout:6000,reconnectPeriod:0,keepalive:30});}
+    catch(e){bi++;attempt();return;}
+    net.client=cl;
+    to=setTimeout(fail,7500);
+    cl.on('connect',()=>{
+      if(done||net.id!==myId)return;
+      cl.subscribe(net.topic+'+',{qos:0},err=>{
+        if(done||net.id!==myId)return;
+        if(err){fail();return;}
+        done=true;clearTimeout(to);net.on=true;net.connecting=false;net.status='Stanza "'+code+'" connessa';
+      });
     });
-    conn.on('data',d=>{if(d&&d.t==='s'&&net.conns[conn.peer])upsert(conn.peer,d);});
-    conn.on('close',()=>{delete net.conns[conn.peer];delete net.players[conn.peer];});
-    conn.on('error',()=>{});
-  });
-  hp.on('error',err=>{
-    if(net.peer!==hp)return;
-    if(err&&err.type==='unavailable-id'){try{hp.destroy();}catch(e){}startClient(hostId,cfg,code,timer);}
-    else if(!net.on){clearTimeout(timer);leaveRoom('Errore di rete ('+(err&&err.type)+'): gioco in solo');}
-  });
-}
-function startClient(hostId,cfg,code,timer){
-  let cp;
-  try{cp=new Peer(undefined,cfg);}catch(e){clearTimeout(timer);leaveRoom('Rete non disponibile: gioco in solo');return;}
-  net.peer=cp;
-  cp.on('open',id=>{
-    if(net.peer!==cp)return;
-    net.id=id;
-    const conn=cp.connect(hostId,{serialization:'json'});
-    conn.on('open',()=>{if(net.peer!==cp)return;clearTimeout(timer);net.on=true;net.connecting=false;net.role='client';net.conns[hostId]=conn;net.status='Connesso alla stanza "'+code+'"';});
-    conn.on('data',d=>{
-      if(!d||net.peer!==cp)return;
-      if(d.t==='full'){leaveRoom('Stanza piena (max 4): gioco in solo');return;}
-      if(d.t==='a'&&Array.isArray(d.p)){
-        const seen={};
-        for(const e of d.p){if(!e||e.id===net.id)continue;upsert(e.id,e);seen[e.id]=1;}
-        for(const k in net.players)if(!seen[k])delete net.players[k];
-      }
+    cl.on('message',(t,payload)=>{
+      if(net.client!==cl||!net.on)return;
+      const sid=t.slice(net.topic.length);if(!sid||sid===net.id)return;
+      let d;try{d=JSON.parse(payload.toString());}catch(e){return;}
+      if(!d)return;
+      if(d.t==='bye'){delete net.players[sid];return;}
+      if(d.t==='s'){if(!net.players[sid]&&Object.keys(net.players).length>=3)return;upsert(sid,d);}
     });
-    conn.on('close',()=>{if(net.peer===cp)leaveRoom('Host disconnesso: torni in solo');});
-    conn.on('error',()=>{});
-  });
-  cp.on('error',err=>{if(net.peer===cp&&!net.on){clearTimeout(timer);leaveRoom('Errore di rete ('+(err&&err.type)+'): gioco in solo');}});
+    cl.on('error',()=>{});
+    cl.on('close',()=>{
+      if(net.client!==cl)return;
+      if(!done)fail();
+      else if(net.on)leaveRoom('Connessione persa: gioco in solo');
+    });
+  };
+  attempt();
 }
 function netTick(){
   if(!net.on)return;
@@ -852,17 +854,11 @@ function netTick(){
     const age=Math.min(0.25,(now-q.lt)/1000);
     q.dx+=(q.tx+q.vx*age-q.dx)*0.3;q.dz+=(q.tz+q.vz*age-q.dz)*0.3;q.dy+=(q.ty-q.dy)*0.3;q.dh+=angDiff(q.th,q.dh)*0.3;
   }
-  if(now-net.lastSend<50)return;
+  if(now-net.lastSend<66)return;
   net.lastSend=now;
-  if(net.role==='client'){try{net.conns[net.hostId].send(myState());}catch(e){}}
-  else if(net.role==='host'){
-    const me=myState();me.id=net.id;
-    const list=[me];
-    for(const k in net.players){const q=net.players[k];list.push({id:k,n:q.n,x:q.tx,y:q.ty,z:q.tz,h:q.th,p:q.p,r:q.r,vx:q.vx,vz:q.vz,sc:q.sc,cr:q.cr});}
-    const msg={t:'a',p:list};
-    for(const k in net.conns){try{net.conns[k].send(msg);}catch(e){}}
-  }
+  try{net.client.publish(net.topic+net.id,JSON.stringify(myState()),{qos:0});}catch(e){}
 }
+addEventListener('pagehide',()=>{try{leaveRoom('');}catch(e){}});
 function drawNames(){
   if(!net.on)return;
   for(const q of remoteList()){
