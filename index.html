@@ -12,9 +12,9 @@ html,body{margin:0;height:100%;background:#000;overflow:hidden;overscroll-behavi
 #touch{position:fixed;inset:auto 0 0 0;height:38%;display:none;pointer-events:none;user-select:none;-webkit-user-select:none}
 #touch button{pointer-events:auto;position:absolute;bottom:18px;width:84px;height:84px;border-radius:50%;border:3px solid rgba(255,255,255,.55);background:rgba(20,20,30,.38);color:#fff;font:700 28px/1 system-ui,sans-serif;touch-action:none}
 #touch button.on{background:rgba(255,200,40,.55)}
-#bl{left:16px}#br{left:116px}#bg{right:16px;bottom:112px}#bb{right:16px}
-#bh{right:116px}
+#touch #bl{left:16px}#touch #br{left:116px}#touch #bg{right:16px;bottom:116px;width:96px;height:96px}#touch #bb{right:16px}#touch #bh{right:116px}
 @media (pointer:coarse){#touch{display:block}}
+@media (max-width:520px){#touch button{width:70px;height:70px;font-size:24px}#touch #bl{left:8px}#touch #br{left:86px}#touch #bb{right:8px}#touch #bh{right:86px;font-size:11px}#touch #bg{right:8px;bottom:96px;width:84px;height:84px}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
